@@ -35,9 +35,6 @@ spec:
             - --download-dir=/models-cache
             - --max-model-len=4096
             - --port=8000
-          envFrom:
-            - secretRef:
-                name: huggingface-secret
           env:
             - name: VLLM_CPU_KVCACHE_SPACE
               value: "2"
