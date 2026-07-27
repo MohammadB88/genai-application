@@ -6,7 +6,7 @@ metadata:
   name: vllm-models-cache
 spec:
   accessModes:
-    - ReadWriteOnce
+    - ReadWriteMany
   volumeMode: Filesystem
   resources:
     requests:
