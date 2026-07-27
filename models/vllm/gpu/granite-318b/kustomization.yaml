@@ -1,0 +1,17 @@
+# kustomization.yaml
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Before installation, the secret 'redhat-registry-secret' (docker-registry type,
+# for registry.redhat.io) must exist in the target namespace:
+#   oc create secret docker-registry redhat-registry-secret \
+#     --docker-server=registry.redhat.io --docker-username=<user> --docker-password=<pass>
+
+namespace: llms-vllm
+
+resources:
+  - deployment.yaml
+  - service.yaml
+  - servicemonitor.yaml
+  - pvc.yaml
+  - route.yaml

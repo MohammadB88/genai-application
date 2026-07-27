@@ -1,0 +1,17 @@
+---
+kind: Route
+apiVersion: route.openshift.io/v1
+metadata:
+  name: granite-3-1-8b-gpu
+  labels:
+    app: granite-3-1-8b-gpu
+spec:
+  to:
+    kind: Service
+    name: granite-3-1-8b-gpu
+    weight: 100
+  port:
+    targetPort: http
+  tls:
+    termination: edge
+  wildcardPolicy: None
