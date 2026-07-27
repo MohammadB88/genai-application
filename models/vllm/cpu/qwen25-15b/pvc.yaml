@@ -1,0 +1,14 @@
+---
+# storageClassName is replaced by env_preparation/models_deploy.sh during deployment.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: qwen25-1-5b-models-cache
+spec:
+  accessModes:
+    - ReadWriteOnce
+  volumeMode: Filesystem
+  resources:
+    requests:
+      storage: 10Gi   # Qwen2.5 1.5B bf16 weights + HF cache overhead
+  storageClassName: ocs-external-storagecluster-ceph-rbd

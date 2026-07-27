@@ -1,0 +1,13 @@
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: qwen2-5-1-5b-cpu
+spec:
+  selector:
+    app: qwen2-5-1-5b-cpu
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http
+  type: ClusterIP

@@ -1,0 +1,23 @@
+# kustomization.yaml
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Before installation, these secrets must exist in the target namespace:
+#   - 'redhat-registry-secret' (docker-registry type, for registry.redhat.io):
+#       oc create secret docker-registry redhat-registry-secret \
+#         --docker-server=registry.redhat.io --docker-username=<user> --docker-password=<pass>
+#   - 'huggingface-secret' (key HUGGING_FACE_HUB_TOKEN) — meta-llama/Llama-3.2-1B-Instruct
+#     is GATED: the token's HF account must have accepted Meta's license first
+#     (https://huggingface.co/meta-llama/Llama-3.2-1B-Instruct):
+#       oc create secret generic huggingface-secret \
+#         --from-literal=HUGGING_FACE_HUB_TOKEN=<token>
+# models_deploy.sh only auto-provisions this secret for vllm/gpu/* paths, so for
+# this CPU model it must be created manually first.
+
+namespace: llms-vllm
+
+resources:
+  - deployment.yaml
+  - service.yaml
+  - servicemonitor.yaml
+  - pvc.yaml
