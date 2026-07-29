@@ -1,0 +1,17 @@
+---
+kind: Route
+apiVersion: route.openshift.io/v1
+metadata:
+  name: llama-3-2-1b-model-free-ngc
+  labels:
+    app: llama-3-2-1b-model-free-ngc
+spec:
+  to:
+    kind: Service
+    name: llama-3-2-1b-model-free-ngc
+    weight: 100
+  port:
+    targetPort: 8000
+  tls:
+    termination: edge
+  wildcardPolicy: None

@@ -1,48 +1,66 @@
 ---
-# Approach 1: Model-Free NIM, artifacts downloaded directly from the NGC catalog
-# at container startup (internet access required from the cluster).
+# Model-Free NIM: artifacts served from S3-compatible object storage (in-cluster MinIO,
+# see s3_storage/minio_on_openshift/) instead of the NGC catalog.
+# Prerequisite: model artifacts must already exist at s3://$MODEL_S3_BUCKET/$MODEL_S3_PREFIX --
+# see preload-s3-sync-job.yaml and README.md for how to populate that path from
+# ../ngc/.
 # https://docs.nvidia.com/nim/large-language-models/latest/deployment/model-free-nim.html
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: llama-3-2-1b-model-free-ngc
+  name: llama-3-2-1b-model-free-s3
   labels:
-    app: llama-3-2-1b-model-free
-    variant: ngc
+    app: llama-3-2-1b-model-free-s3
 spec:
   replicas: 1
   selector:
     matchLabels:
-      app: llama-3-2-1b-model-free
-      variant: ngc
+      app: llama-3-2-1b-model-free-s3
   template:
     metadata:
       labels:
-        app: llama-3-2-1b-model-free
-        variant: ngc
+        app: llama-3-2-1b-model-free-s3
     spec:
       containers:
       - name: nim-llm
-        # Generic (model-free) NIM-LLM image -- NOT the model-specific image used
-        # elsewhere in this repo (e.g. nvcr.io/nim/meta/llama-3.2-1b-instruct:1.12.0).
-        # Look up the current tag on NGC Catalog -> "NIM for LLMs" before deploying.
+        # Same generic (model-free) NIM-LLM image as ../ngc/deployment.yaml.
         image: nvcr.io/nim/nvidia/llm-nim:<REPLACE_WITH_NIM_LLM_IMAGE_TAG>
         ports:
         - containerPort: 8000
         env:
         - name: NIM_MODEL_PATH
-          value: ngc://nim/meta/llama-3.2-1b-instruct
+          value: s3://nim-model-artifacts/meta/llama-3-2-1b-instruct
         - name: NIM_SERVED_MODEL_NAME
           value: llama-3.2-1b-instruct
-        - name: NGC_API_KEY
+        - name: AWS_ACCESS_KEY_ID
           valueFrom:
             secretKeyRef:
-              name: ngc-api-key
-              key: NGC_API_KEY
+              name: s3-model-artifacts
+              key: AWS_ACCESS_KEY_ID
+        - name: AWS_SECRET_ACCESS_KEY
+          valueFrom:
+            secretKeyRef:
+              name: s3-model-artifacts
+              key: AWS_SECRET_ACCESS_KEY
+        - name: AWS_REGION
+          valueFrom:
+            secretKeyRef:
+              name: s3-model-artifacts
+              key: AWS_REGION
+        - name: AWS_ENDPOINT_URL
+          valueFrom:
+            secretKeyRef:
+              name: s3-model-artifacts
+              key: AWS_ENDPOINT_URL
+        - name: AWS_S3_USE_PATH_STYLE
+          valueFrom:
+            secretKeyRef:
+              name: s3-model-artifacts
+              key: AWS_S3_USE_PATH_STYLE
         volumeMounts:
         - name: nim-cache
           mountPath: /opt/nim/.cache
-        # First start pulls the model artifacts from NGC into the cache PVC; the
+        # First start downloads the model artifacts from MinIO into the cache PVC; the
         # startup probe allows up to 30 minutes for that.
         startupProbe:
           httpGet:
@@ -72,7 +90,7 @@ spec:
       volumes:
       - name: nim-cache
         persistentVolumeClaim:
-          claimName: llama-3-2-1b-model-free-ngc-cache
+          claimName: llama-3-2-1b-model-free-s3-cache
       tolerations:
       - key: nvidia.com/gpu
         operator: Exists

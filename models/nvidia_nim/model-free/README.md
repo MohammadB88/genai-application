@@ -5,41 +5,44 @@ a single generic NIM-LLM container image (not the per-model images used elsewher
 this repo, e.g. `models/nvidia_nim/llama321b/`) that is told what to serve via the
 `NIM_MODEL_PATH` env var, instead of via the image tag.
 
-Two variants of the same Deployment are provided, sharing one Service/Route/ServiceMonitor
-(`app: llama-3-2-1b-model-free`). **Only run one variant at a time** -- both request an
-`nvidia.com/gpu` and would otherwise both try to serve behind the same Service.
+Two independent, self-contained kustomize dirs are provided, each with its own
+Deployment/PVC/Service/Route/ServiceMonitor:
 
-| File | Approach |
+| Dir | Approach |
 |---|---|
-| `deployment-ngc.yaml` | `NIM_MODEL_PATH=ngc://...` -- artifacts pulled directly from the NGC catalog over the internet at container startup. |
-| `deployment-s3.yaml` | `NIM_MODEL_PATH=s3://...` -- artifacts pulled from an S3-compatible bucket (in-cluster MinIO). |
+| [`ngc/`](ngc/) | `NIM_MODEL_PATH=ngc://...` -- artifacts pulled directly from the NGC catalog over the internet at container startup. |
+| [`s3/`](s3/) | `NIM_MODEL_PATH=s3://...` -- artifacts pulled from an S3-compatible bucket (in-cluster MinIO). |
 
 Both cache downloaded/converted artifacts on a PVC mounted at `/opt/nim/.cache`
 (`NIM_CACHE_PATH`), so a pod restart doesn't re-download.
 
+`env_preparation/models_deploy.sh` discovers both dirs automatically (it recurses for
+`kustomization.yaml`), and will auto-create the `ngc-api-key` / `nim-pull-secret`
+secrets for either one (any `nvidia_nim/*` path). It does **not** auto-create the
+`s3-model-artifacts` secret needed by `s3/` -- see below.
+
 ## Before you deploy (both approaches)
 
-1. Find the current generic NIM-LLM image tag: NGC Catalog -> "NIM for LLMs", and
-   replace `<REPLACE_WITH_NIM_LLM_IMAGE_TAG>` in `deployment-ngc.yaml` and
-   `deployment-s3.yaml`.
-2. Create the namespace and image pull secret:
-   ```sh
-   kubectl create namespace llms
-   oc create secret docker-registry nim-pull-secret -n llms \
-     --docker-username='$oauthtoken' --docker-server='nvcr.io' \
-     --docker-password='nvapi-XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX'
-   ```
-3. Apply the shared base (PVCs, Service, Route, ServiceMonitor):
-   ```sh
-   kubectl apply -k models/nvidia_nim/model-free/
-   ```
+Find the current generic NIM-LLM image tag: NGC Catalog -> "NIM for LLMs", and replace
+`<REPLACE_WITH_NIM_LLM_IMAGE_TAG>` in `ngc/deployment.yaml` and `s3/deployment.yaml`.
 
 ## Approach 1: direct from NGC catalog
 
 ```sh
+NGC_API_KEY=nvapi-... STORAGE_CLASS=<your-storage-class> \
+  ./env_preparation/models_deploy.sh nvidia_nim/model-free/ngc -y
+```
+
+Or manually:
+
+```sh
+kubectl create namespace llms
+oc create secret docker-registry nim-pull-secret -n llms \
+  --docker-username='$oauthtoken' --docker-server='nvcr.io' \
+  --docker-password='nvapi-XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX'
 oc create secret generic ngc-api-key -n llms \
   --from-literal=NGC_API_KEY='nvapi-XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX'
-kubectl apply -f models/nvidia_nim/model-free/deployment-ngc.yaml
+kubectl apply -k models/nvidia_nim/model-free/ngc/
 kubectl rollout status deployment/llama-3-2-1b-model-free-ngc -n llms
 ```
 
@@ -51,9 +54,19 @@ NVIDIA doesn't document a standalone CLI for pre-populating an S3 bucket with NI
 artifacts. The supported mechanism is that NIM builds its runtime manifest + downloaded
 weights into `NIM_CACHE_PATH` (`/opt/nim/.cache`) on first start, and that's exactly the
 directory structure `NIM_MODEL_PATH=s3://...` expects to read back later. So we reuse
-approach 1 to populate the cache once, then sync that cache to MinIO:
+`ngc/` to populate the cache once, then sync that cache to MinIO:
 
-1. Create the S3 credentials secret (defaults match the in-cluster MinIO instance from
+1. Deploy `ngc/` first and wait until it's ready -- this downloads the model into
+   `llama-3-2-1b-model-free-ngc-cache`:
+   ```sh
+   NGC_API_KEY=nvapi-... STORAGE_CLASS=<your-storage-class> \
+     ./env_preparation/models_deploy.sh nvidia_nim/model-free/ngc -y
+   ```
+2. Scale it to 0 to release the PVC (it's `ReadWriteOnce`):
+   ```sh
+   kubectl scale deployment/llama-3-2-1b-model-free-ngc -n llms --replicas=0
+   ```
+3. Create the S3 credentials secret (defaults match the in-cluster MinIO instance from
    `s3_storage/minio_on_openshift/`, creds `minio` / `minio123` per this repo's defaults):
    ```sh
    oc create secret generic s3-model-artifacts -n llms \
@@ -63,35 +76,34 @@ approach 1 to populate the cache once, then sync that cache to MinIO:
      --from-literal=AWS_ENDPOINT_URL='http://minio-service.s3-storage.svc.cluster.local:9000' \
      --from-literal=AWS_S3_USE_PATH_STYLE='true'
    ```
-2. Run approach 1 (`deployment-ngc.yaml`) first, and wait until it's ready -- this
-   downloads the model into `llama-3-2-1b-model-free-ngc-cache`:
-   ```sh
-   kubectl apply -f models/nvidia_nim/model-free/deployment-ngc.yaml
-   kubectl rollout status deployment/llama-3-2-1b-model-free-ngc -n llms
-   ```
-3. Scale it to 0 to release the PVC (it's `ReadWriteOnce`):
-   ```sh
-   kubectl scale deployment/llama-3-2-1b-model-free-ngc -n llms --replicas=0
-   ```
 4. Sync the cache to MinIO (creates the `nim-model-artifacts` bucket if missing):
    ```sh
-   kubectl apply -f models/nvidia_nim/model-free/preload-s3-sync-job.yaml
+   kubectl apply -f models/nvidia_nim/model-free/s3/preload-s3-sync-job.yaml
    kubectl wait --for=condition=complete job/llama-3-2-1b-model-free-s3-sync -n llms --timeout=30m
    ```
 5. Deploy the S3-sourced variant:
    ```sh
-   kubectl apply -f models/nvidia_nim/model-free/deployment-s3.yaml
+   kubectl apply -k models/nvidia_nim/model-free/s3/
    kubectl rollout status deployment/llama-3-2-1b-model-free-s3 -n llms
    ```
+   (`./env_preparation/models_deploy.sh nvidia_nim/model-free/s3` also works here -- it
+   patches the PVC storage class and waits for readiness -- but it won't create the
+   `s3-model-artifacts` secret from step 3, so create that first.)
 
-From then on, `deployment-s3.yaml` never needs to reach NGC or the internet -- only the
+From then on, `s3/deployment.yaml` never needs to reach NGC or the internet -- only the
 in-cluster MinIO -- which is the point of this approach for restricted/air-gapped
 clusters.
 
 ## Test
 
 ```sh
-curl -sk https://$(oc get route llama-3-2-1b-model-free -n llms -o jsonpath='{.spec.host}')/v1/chat/completions \
+# ngc/
+curl -sk "https://$(oc get route llama-3-2-1b-model-free-ngc -n llms -o jsonpath='{.spec.host}')/v1/chat/completions" \
+  -H "Content-Type: application/json" \
+  -d '{"model":"llama-3.2-1b-instruct","messages":[{"role":"user","content":"Hello!"}]}'
+
+# s3/
+curl -sk "https://$(oc get route llama-3-2-1b-model-free-s3 -n llms -o jsonpath='{.spec.host}')/v1/chat/completions" \
   -H "Content-Type: application/json" \
   -d '{"model":"llama-3.2-1b-instruct","messages":[{"role":"user","content":"Hello!"}]}'
 ```

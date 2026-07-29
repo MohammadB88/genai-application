@@ -1,0 +1,26 @@
+# kustomization.yaml
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Before installation:
+# 1. Make sure the namespace "llms" exists: "kubectl create namespace llms"
+# 2. Populate s3://nim-model-artifacts/meta/llama-3-2-1b-instruct in MinIO --
+#    see README.md (uses ../ngc/ + preload-s3-sync-job.yaml).
+# 3. Create the "s3-model-artifacts" secret (see secret.yaml for the exact command;
+#    NOT created automatically by env_preparation/models_deploy.sh).
+# 4. Create the "nim-pull-secret" image pull secret (created automatically if you
+#    deploy via env_preparation/models_deploy.sh).
+
+namespace: llms
+
+resources:
+  - deployment.yaml
+  - pvc.yaml
+  - service.yaml
+  - route.yaml
+
+  - servicemonitor.yaml
+
+  # - namespace.yaml
+  # - secret.yaml
+  # - preload-s3-sync-job.yaml

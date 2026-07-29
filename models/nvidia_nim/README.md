@@ -34,6 +34,21 @@ On openshift create a Namespace called *"model-nividia-nim"* and deploy the reso
 ***Attention:*** Remember to replace the *"API_KEY_GENERATED_FROM_NGC"* with the *"API_KEY"* generated on *"NVIDIA NGC"* website
 
 ### TODOs
-- [ ] a script to automate model deployment with nim from the dir
-- [ ] in this script, secret creation for image-pulling and ngc-api will be also automated
+- [x] a script to automate model deployment with nim from the dir -- see `env_preparation/models_deploy.sh`
+- [x] in this script, secret creation for image-pulling and ngc-api will be also automated
 - [ ]
+
+## 🧩 Model-Free NIM
+
+Unlike the per-model dirs above (`llama321b/`, `llama3-8b/`, ...), which pin a
+model-specific image tag, [Model-Free NIM](https://docs.nvidia.com/nim/large-language-models/latest/deployment/model-free-nim.html)
+uses one generic NIM-LLM image and points it at the model via the `NIM_MODEL_PATH` env
+var. Two example deployments of `meta/llama-3.2-1b-instruct` are provided:
+
+- [`model-free/ngc/`](model-free/ngc/) -- artifacts downloaded directly from the NGC
+  catalog over the internet at container startup.
+- [`model-free/s3/`](model-free/s3/) -- artifacts served from S3-compatible storage
+  (in-cluster MinIO) instead; populated by first running `model-free/ngc/` once. Useful
+  for restricted/air-gapped clusters that shouldn't reach NGC at model-serving time.
+
+See [`model-free/README.md`](model-free/README.md) for exact deployment steps.

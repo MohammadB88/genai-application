@@ -1,25 +1,25 @@
 ---
 # Populates s3://nim-model-artifacts/meta/llama-3-2-1b-instruct from the NIM runtime
-# cache that deployment-ngc.yaml built on its PVC.
+# cache that ../ngc/deployment.yaml built on its PVC.
 #
 # NVIDIA does not document a standalone "download model to a directory for S3 upload"
 # CLI for Model-Free NIM. The supported mechanism is: NIM downloads + builds its runtime
 # manifest into NIM_CACHE_PATH (/opt/nim/.cache) on first start, and that cache directory
 # is exactly what NIM_MODEL_PATH=s3://... expects to find later. So this Job just syncs
 # that already-built cache up to MinIO -- see README.md for the required run order
-# (deployment-ngc must be scaled to 0 first, since the PVC is ReadWriteOnce).
+# (the ngc variant's Deployment must be scaled to 0 first, since its PVC is ReadWriteOnce).
 apiVersion: batch/v1
 kind: Job
 metadata:
   name: llama-3-2-1b-model-free-s3-sync
   labels:
-    app: llama-3-2-1b-model-free
+    app: llama-3-2-1b-model-free-s3
 spec:
   backoffLimit: 2
   template:
     metadata:
       labels:
-        app: llama-3-2-1b-model-free
+        app: llama-3-2-1b-model-free-s3
         variant: s3-sync
     spec:
       restartPolicy: Never
@@ -67,6 +67,8 @@ spec:
           - name: aws-conf
             mountPath: /.aws
       volumes:
+        # Reuses the PVC from ../ngc/pvc.yaml -- it must exist in this
+        # namespace and be scaled free (see README.md) before this Job runs.
         - name: nim-cache
           persistentVolumeClaim:
             claimName: llama-3-2-1b-model-free-ngc-cache

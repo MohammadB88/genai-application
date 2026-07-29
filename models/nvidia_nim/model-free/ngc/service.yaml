@@ -1,12 +1,10 @@
 ---
-# Shared by both deployment-ngc.yaml and deployment-s3.yaml (same "app" label).
-# Only scale up one of the two Deployments at a time -- see README.md.
 kind: Service
 apiVersion: v1
 metadata:
-  name: llama-3-2-1b-model-free
+  name: llama-3-2-1b-model-free-ngc
   labels:
-    app: llama-3-2-1b-model-free
+    app: llama-3-2-1b-model-free-ngc
 spec:
   clusterIP: None
   ipFamilies:
@@ -20,4 +18,4 @@ spec:
   ipFamilyPolicy: SingleStack
   sessionAffinity: None
   selector:
-    app: llama-3-2-1b-model-free
+    app: llama-3-2-1b-model-free-ngc

@@ -2,13 +2,13 @@
 kind: Route
 apiVersion: route.openshift.io/v1
 metadata:
-  name: llama-3-2-1b-model-free
+  name: llama-3-2-1b-model-free-s3
   labels:
-    app: llama-3-2-1b-model-free
+    app: llama-3-2-1b-model-free-s3
 spec:
   to:
     kind: Service
-    name: llama-3-2-1b-model-free
+    name: llama-3-2-1b-model-free-s3
     weight: 100
   port:
     targetPort: 8000

@@ -1,14 +1,14 @@
 apiVersion: monitoring.coreos.com/v1
 kind: ServiceMonitor
 metadata:
-  name: llama-3-2-1b-model-free-monitor
+  name: llama-3-2-1b-model-free-s3-monitor
   namespace: llms   # replace with your app namespace
   labels:
-    app: llama-3-2-1b-model-free
+    app: llama-3-2-1b-model-free-s3
 spec:
   selector:
     matchLabels:
-      app: llama-3-2-1b-model-free
+      app: llama-3-2-1b-model-free-s3
   namespaceSelector:
     matchNames:
     - llms           # same as metadata.namespace
