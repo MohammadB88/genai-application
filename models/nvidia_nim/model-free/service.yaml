@@ -1,0 +1,23 @@
+---
+# Shared by both deployment-ngc.yaml and deployment-s3.yaml (same "app" label).
+# Only scale up one of the two Deployments at a time -- see README.md.
+kind: Service
+apiVersion: v1
+metadata:
+  name: llama-3-2-1b-model-free
+  labels:
+    app: llama-3-2-1b-model-free
+spec:
+  clusterIP: None
+  ipFamilies:
+    - IPv4
+  ports:
+    - name: http
+      protocol: TCP
+      port: 8000
+      targetPort: 8000
+  type: ClusterIP
+  ipFamilyPolicy: SingleStack
+  sessionAffinity: None
+  selector:
+    app: llama-3-2-1b-model-free

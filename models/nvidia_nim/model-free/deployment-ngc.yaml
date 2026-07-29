@@ -1,0 +1,81 @@
+---
+# Approach 1: Model-Free NIM, artifacts downloaded directly from the NGC catalog
+# at container startup (internet access required from the cluster).
+# https://docs.nvidia.com/nim/large-language-models/latest/deployment/model-free-nim.html
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: llama-3-2-1b-model-free-ngc
+  labels:
+    app: llama-3-2-1b-model-free
+    variant: ngc
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: llama-3-2-1b-model-free
+      variant: ngc
+  template:
+    metadata:
+      labels:
+        app: llama-3-2-1b-model-free
+        variant: ngc
+    spec:
+      containers:
+      - name: nim-llm
+        # Generic (model-free) NIM-LLM image -- NOT the model-specific image used
+        # elsewhere in this repo (e.g. nvcr.io/nim/meta/llama-3.2-1b-instruct:1.12.0).
+        # Look up the current tag on NGC Catalog -> "NIM for LLMs" before deploying.
+        image: nvcr.io/nim/nvidia/llm-nim:<REPLACE_WITH_NIM_LLM_IMAGE_TAG>
+        ports:
+        - containerPort: 8000
+        env:
+        - name: NIM_MODEL_PATH
+          value: ngc://nim/meta/llama-3.2-1b-instruct
+        - name: NIM_SERVED_MODEL_NAME
+          value: llama-3.2-1b-instruct
+        - name: NGC_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: ngc-api-key
+              key: NGC_API_KEY
+        volumeMounts:
+        - name: nim-cache
+          mountPath: /opt/nim/.cache
+        # First start pulls the model artifacts from NGC into the cache PVC; the
+        # startup probe allows up to 30 minutes for that.
+        startupProbe:
+          httpGet:
+            path: /v1/health/ready
+            port: 8000
+          periodSeconds: 30
+          failureThreshold: 60
+        readinessProbe:
+          httpGet:
+            path: /v1/health/ready
+            port: 8000
+          periodSeconds: 30
+        livenessProbe:
+          httpGet:
+            path: /v1/health/live
+            port: 8000
+          periodSeconds: 60
+        resources:
+          limits:
+            cpu: "4"
+            memory: 16Gi
+            nvidia.com/gpu: "1"
+          requests:
+            cpu: "2"
+            memory: 4Gi
+            nvidia.com/gpu: "1"
+      volumes:
+      - name: nim-cache
+        persistentVolumeClaim:
+          claimName: llama-3-2-1b-model-free-ngc-cache
+      tolerations:
+      - key: nvidia.com/gpu
+        operator: Exists
+        effect: NoSchedule
+      imagePullSecrets:
+      - name: nim-pull-secret

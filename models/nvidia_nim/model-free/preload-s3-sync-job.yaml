@@ -1,0 +1,74 @@
+---
+# Populates s3://nim-model-artifacts/meta/llama-3-2-1b-instruct from the NIM runtime
+# cache that deployment-ngc.yaml built on its PVC.
+#
+# NVIDIA does not document a standalone "download model to a directory for S3 upload"
+# CLI for Model-Free NIM. The supported mechanism is: NIM downloads + builds its runtime
+# manifest into NIM_CACHE_PATH (/opt/nim/.cache) on first start, and that cache directory
+# is exactly what NIM_MODEL_PATH=s3://... expects to find later. So this Job just syncs
+# that already-built cache up to MinIO -- see README.md for the required run order
+# (deployment-ngc must be scaled to 0 first, since the PVC is ReadWriteOnce).
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: llama-3-2-1b-model-free-s3-sync
+  labels:
+    app: llama-3-2-1b-model-free
+spec:
+  backoffLimit: 2
+  template:
+    metadata:
+      labels:
+        app: llama-3-2-1b-model-free
+        variant: s3-sync
+    spec:
+      restartPolicy: Never
+      containers:
+      - name: sync-cache-to-s3
+        image: amazon/aws-cli:2.27.50
+        command:
+          - sh
+          - -c
+          - |
+            set -eu
+            aws configure set aws_access_key_id "$AWS_ACCESS_KEY_ID"
+            aws configure set aws_secret_access_key "$AWS_SECRET_ACCESS_KEY"
+            aws configure set region "$AWS_REGION"
+            aws --endpoint-url "$AWS_ENDPOINT_URL" s3 mb "s3://$MODEL_S3_BUCKET" || true
+            aws --endpoint-url "$AWS_ENDPOINT_URL" s3 sync /opt/nim/.cache "s3://$MODEL_S3_BUCKET/$MODEL_S3_PREFIX"
+        env:
+        - name: AWS_ACCESS_KEY_ID
+          valueFrom:
+            secretKeyRef:
+              name: s3-model-artifacts
+              key: AWS_ACCESS_KEY_ID
+        - name: AWS_SECRET_ACCESS_KEY
+          valueFrom:
+            secretKeyRef:
+              name: s3-model-artifacts
+              key: AWS_SECRET_ACCESS_KEY
+        - name: AWS_REGION
+          valueFrom:
+            secretKeyRef:
+              name: s3-model-artifacts
+              key: AWS_REGION
+        - name: AWS_ENDPOINT_URL
+          valueFrom:
+            secretKeyRef:
+              name: s3-model-artifacts
+              key: AWS_ENDPOINT_URL
+        - name: MODEL_S3_BUCKET
+          value: nim-model-artifacts
+        - name: MODEL_S3_PREFIX
+          value: meta/llama-3-2-1b-instruct
+        volumeMounts:
+          - name: nim-cache
+            mountPath: /opt/nim/.cache
+          - name: aws-conf
+            mountPath: /.aws
+      volumes:
+        - name: nim-cache
+          persistentVolumeClaim:
+            claimName: llama-3-2-1b-model-free-ngc-cache
+        - name: aws-conf
+          emptyDir: {}
