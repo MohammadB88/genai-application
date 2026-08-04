@@ -5,8 +5,8 @@
 # Uses a dedicated prefix (distinct from ../model-free/s3/'s
 # meta/llama-3-2-1b-instruct) so this dir doesn't share populated storage with, or
 # depend on the bootstrap flow of, any other dir -- see README.md for the required run
-# order (preload-bootstrap.yaml's Deployment must be scaled to 0 first, since its PVC
-# is ReadWriteOnce).
+# order (preload-bootstrap.yaml's Deployment just needs to be ready first; this Job can
+# mount the same PVC concurrently since pvc-preload.yaml is ReadWriteMany).
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -66,8 +66,9 @@ spec:
           - name: aws-conf
             mountPath: /.aws
       volumes:
-        # Uses the PVC from ./pvc-preload.yaml -- it must exist in this namespace and
-        # be scaled free (see README.md) before this Job runs.
+        # Uses the PVC from ./pvc-preload.yaml -- it must exist in this namespace
+        # (see README.md). ReadWriteMany, so this can run while
+        # preload-bootstrap.yaml's Deployment is still up.
         - name: nim-cache
           persistentVolumeClaim:
             claimName: llama3-2-1b-instruct-s3-preload-cache

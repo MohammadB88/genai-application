@@ -28,7 +28,13 @@ supported mechanism is that NIM builds its runtime manifest + downloaded weights
 `NIM_CACHE_PATH` (`/opt/nim/.cache`) on first start, and that's exactly the directory
 structure `NIM_MODEL_PATH=s3://...` expects to read back later. So this dir runs a
 private one-time bootstrap (its own PVC + Deployment, using the same per-model image as
-`./deployment.yaml`) to build that cache once, then syncs it to MinIO:
+`./deployment.yaml`) to build that cache once, then syncs it to MinIO.
+
+`pvc-preload.yaml` is `ReadWriteMany`, so the steps below assume your storage class
+supports RWX -- the sync Job can mount the same PVC the bootstrap Deployment is still
+using, no scale-down required. If your storage class only supports `ReadWriteOnce`,
+switch `pvc-preload.yaml` to that and scale `llama3-2-1b-instruct-s3-preload` to 0
+before running the sync Job.
 
 1. Make sure `ngc-api-key` and `nim-pull-secret` exist in `llms` (created automatically
    if you've already run `models_deploy.sh` against any `nvidia_nim/*` model; otherwise
@@ -47,11 +53,7 @@ private one-time bootstrap (its own PVC + Deployment, using the same per-model i
    kubectl apply -f models/nvidia_nim/llama321b-s3/preload-bootstrap.yaml
    kubectl rollout status deployment/llama3-2-1b-instruct-s3-preload -n llms
    ```
-3. Scale it to 0 to release the PVC (it's `ReadWriteOnce`):
-   ```sh
-   kubectl scale deployment/llama3-2-1b-instruct-s3-preload -n llms --replicas=0
-   ```
-4. Create the S3 credentials secret (defaults match the in-cluster MinIO instance from
+3. Create the S3 credentials secret (defaults match the in-cluster MinIO instance from
    `s3_storage/minio_on_openshift/`, creds `minio` / `minio123` per this repo's
    defaults; see `secret.yaml` for the exact command):
    ```sh
@@ -62,12 +64,13 @@ private one-time bootstrap (its own PVC + Deployment, using the same per-model i
      --from-literal=AWS_ENDPOINT_URL='http://minio-service.s3-storage.svc.cluster.local:9000' \
      --from-literal=AWS_S3_USE_PATH_STYLE='true'
    ```
-5. Sync the cache to MinIO (creates the `nim-model-artifacts` bucket if missing):
+4. Sync the cache to MinIO (creates the `nim-model-artifacts` bucket if missing) --
+   this can run right after step 2, while the bootstrap Deployment is still up:
    ```sh
    kubectl apply -f models/nvidia_nim/llama321b-s3/preload-s3-sync-job.yaml
    kubectl wait --for=condition=complete job/llama3-2-1b-instruct-s3-sync -n llms --timeout=30m
    ```
-6. Clean up the bootstrap resources -- neither is needed at runtime:
+5. Clean up the bootstrap resources -- neither is needed at runtime:
    ```sh
    kubectl delete -f models/nvidia_nim/llama321b-s3/preload-bootstrap.yaml
    kubectl delete -f models/nvidia_nim/llama321b-s3/pvc-preload.yaml

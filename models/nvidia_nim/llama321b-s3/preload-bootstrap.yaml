@@ -10,9 +10,10 @@
 # standalone with `kubectl apply -f`. Requires the "ngc-api-key" and "nim-pull-secret"
 # secrets to already exist (see README.md for how to create them).
 #
-# After the Deployment becomes ready (rollout status), scale it to 0 to release the
-# PVC (ReadWriteOnce) before running preload-s3-sync-job.yaml. Delete this Deployment
-# and pvc-preload.yaml once the sync is done -- neither is needed at runtime.
+# After the Deployment becomes ready (rollout status), run preload-s3-sync-job.yaml
+# directly -- no need to scale this down first, since pvc-preload.yaml is
+# ReadWriteMany. Delete this Deployment and pvc-preload.yaml once the sync is done --
+# neither is needed at runtime.
 apiVersion: apps/v1
 kind: Deployment
 metadata:

@@ -7,8 +7,8 @@
 # manifest into NIM_CACHE_PATH (/opt/nim/.cache) on first start, and that cache directory
 # is exactly what NIM_MODEL_PATH=s3://... expects to find later. So this Job just syncs
 # that already-built cache up to MinIO -- see README.md for the required run order
-# (preload-bootstrap.yaml's Deployment must be scaled to 0 first, since its PVC is
-# ReadWriteOnce).
+# (preload-bootstrap.yaml's Deployment just needs to be ready first; this Job can mount
+# the same PVC concurrently since pvc-preload.yaml is ReadWriteMany).
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -68,8 +68,9 @@ spec:
           - name: aws-conf
             mountPath: /.aws
       volumes:
-        # Uses the PVC from ./pvc-preload.yaml -- it must exist in this namespace and
-        # be scaled free (see README.md) before this Job runs.
+        # Uses the PVC from ./pvc-preload.yaml -- it must exist in this namespace
+        # (see README.md). ReadWriteMany, so this can run while
+        # preload-bootstrap.yaml's Deployment is still up.
         - name: nim-cache
           persistentVolumeClaim:
             claimName: llama-3-2-1b-model-free-s3-preload-cache

@@ -5,13 +5,19 @@
 # set storageClassName for your cluster if not using
 # ocs-external-storagecluster-ceph-rbd, and delete it once preload-s3-sync-job.yaml
 # has synced the cache to MinIO -- it's not needed at runtime.
+#
+# accessModes assumes the storage class supports ReadWriteMany, so
+# preload-s3-sync-job.yaml can mount this PVC while preload-bootstrap.yaml's
+# Deployment is still running (no scale-down needed first). If your storage class
+# only supports ReadWriteOnce, switch this to ReadWriteOnce and scale the bootstrap
+# Deployment to 0 before running the sync Job.
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
   name: llama-3-2-1b-model-free-s3-preload-cache
 spec:
   accessModes:
-    - ReadWriteOnce
+    - ReadWriteMany
   volumeMode: Filesystem
   resources:
     requests:
