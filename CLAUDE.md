@@ -80,7 +80,17 @@ oc create secret generic ngc-api-key --from-literal=NGC_API_KEY='nvapi-XXXXX'
 kubectl apply -f models/nvidia_nim/<model-dir>/
 ```
 
-Models: llama321b, llama3-8b, nemotron-embed-1b, nemotron-rerank-1b, deploy_nim_s3, mistral-7b, phi-3-mini, qwen25-7b
+Models: llama321b, llama321b-s3, llama3-8b, nemotron-embed-1b, nemotron-rerank-1b, mistral-7b, phi-3-mini, qwen25-7b, model-free/ngc, model-free/s3
+
+### Model-Free NIM
+
+`models/nvidia_nim/model-free/{ngc,s3}` use one generic NIM-LLM image + `NIM_MODEL_PATH`
+(`ngc://...` or `s3://...`) instead of a per-model image tag, per NVIDIA's
+[Model-Free NIM](https://docs.nvidia.com/nim/large-language-models/latest/deployment/model-free-nim.html)
+pattern. `s3/` sources artifacts from the in-cluster MinIO instead of NGC directly, and is
+populated by its own one-time bootstrap step (private PVC + Deployment, independent
+of `ngc/`) that downloads from NGC once and syncs the cache to MinIO — see
+`models/nvidia_nim/model-free/README.md`.
 
 ## vLLM (via OpenShift AI UI)
 

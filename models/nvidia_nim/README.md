@@ -52,3 +52,10 @@ var. Two example deployments of `meta/llama-3.2-1b-instruct` are provided:
   for restricted/air-gapped clusters that shouldn't reach NGC at model-serving time.
 
 See [`model-free/README.md`](model-free/README.md) for exact deployment steps.
+
+## 🪣 Model-Specific NIM from S3
+
+[`llama321b-s3/`](llama321b-s3/) shows that `NIM_MODEL_PATH=s3://...` also works with a
+pinned per-model image tag (not just the generic model-free image above) -- i.e. the
+same S3-sourcing benefit as `model-free/s3/`, but keeping a model-specific deployment
+like `llama321b/`. See [`llama321b-s3/README.md`](llama321b-s3/README.md).
