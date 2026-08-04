@@ -19,6 +19,8 @@ exclusive to the model-free image -- see NVIDIA's
 [Model-Free NIM docs](https://docs.nvidia.com/nim/large-language-models/latest/deployment/model-free-nim.html)
 for the underlying mechanism.
 
+![Overview: bootstrap phase downloads from NGC into a preload cache and syncs it to MinIO; runtime phase serves the model from that S3-cached copy](overview-model-s3.png)
+
 ## Before you deploy
 
 The S3 bucket needs a populated NIM cache at
