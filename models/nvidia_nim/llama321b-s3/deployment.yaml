@@ -1,0 +1,101 @@
+---
+# Model-specific NIM image (same image as ../llama321b/), but sources weights from
+# S3-compatible storage via NIM_MODEL_PATH instead of downloading them from NGC on
+# first start. NIM_MODEL_PATH is a general nim-llm env var, not exclusive to the
+# generic "model-free" image (see ../model-free/s3/) -- this dir demonstrates it also
+# works with a per-model image tag.
+# https://docs.nvidia.com/nim/large-language-models/latest/deployment/model-free-nim.html
+#
+# Assumes s3://$MODEL_S3_BUCKET/$MODEL_S3_PREFIX is already populated with a NIM cache
+# for meta/llama-3.2-1b-instruct -- see README.md, which uses this dir's own
+# pvc-preload.yaml + preload-bootstrap.yaml + preload-s3-sync-job.yaml (no dependency
+# on ../model-free/s3/).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: llama3-2-1b-instruct-s3
+  labels:
+    app: llama3-2-1b-instruct-s3
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: llama3-2-1b-instruct-s3
+  template:
+    metadata:
+      labels:
+        app: llama3-2-1b-instruct-s3
+    spec:
+      containers:
+      - name: llama3-2-1b-instruct
+        image: nvcr.io/nim/meta/llama-3.2-1b-instruct:1.12.0
+        ports:
+        - containerPort: 8000
+        env:
+        - name: NIM_MODEL_PATH
+          value: s3://nim-model-artifacts/meta/llama-3-2-1b-instruct-modelspecific
+        - name: AWS_ACCESS_KEY_ID
+          valueFrom:
+            secretKeyRef:
+              name: s3-model-artifacts
+              key: AWS_ACCESS_KEY_ID
+        - name: AWS_SECRET_ACCESS_KEY
+          valueFrom:
+            secretKeyRef:
+              name: s3-model-artifacts
+              key: AWS_SECRET_ACCESS_KEY
+        - name: AWS_REGION
+          valueFrom:
+            secretKeyRef:
+              name: s3-model-artifacts
+              key: AWS_REGION
+        - name: AWS_ENDPOINT_URL
+          valueFrom:
+            secretKeyRef:
+              name: s3-model-artifacts
+              key: AWS_ENDPOINT_URL
+        - name: AWS_S3_USE_PATH_STYLE
+          valueFrom:
+            secretKeyRef:
+              name: s3-model-artifacts
+              key: AWS_S3_USE_PATH_STYLE
+        volumeMounts:
+        - name: llama3-2-1b-nim-cache
+          mountPath: /opt/nim/.cache
+        # First start downloads the model artifacts from MinIO into the cache PVC; the
+        # startup probe allows up to 30 minutes for that.
+        startupProbe:
+          httpGet:
+            path: /v1/health/ready
+            port: 8000
+          periodSeconds: 30
+          failureThreshold: 60
+        readinessProbe:
+          httpGet:
+            path: /v1/health/ready
+            port: 8000
+          periodSeconds: 30
+        livenessProbe:
+          httpGet:
+            path: /v1/health/live
+            port: 8000
+          periodSeconds: 60
+        resources:
+          limits:
+            cpu: "4"
+            memory: 16Gi
+            nvidia.com/gpu: "1"
+          requests:
+            cpu: "2"
+            memory: 4Gi
+            nvidia.com/gpu: "1"
+      volumes:
+      - name: llama3-2-1b-nim-cache
+        persistentVolumeClaim:
+          claimName: llama3-2-1b-instruct-s3-cache
+      tolerations:
+      - key: nvidia.com/gpu
+        operator: Exists
+        effect: NoSchedule
+      imagePullSecrets:
+      - name: nim-pull-secret

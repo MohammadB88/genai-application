@@ -1,0 +1,14 @@
+---
+# storageClassName is replaced by env_preparation/models_deploy.sh during deployment.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: llama3-2-1b-instruct-s3-cache
+spec:
+  accessModes:
+    - ReadWriteOnce
+  volumeMode: Filesystem
+  resources:
+    requests:
+      storage: 30Gi
+  storageClassName: ocs-external-storagecluster-ceph-rbd

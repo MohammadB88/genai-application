@@ -1,0 +1,17 @@
+---
+kind: Route
+apiVersion: route.openshift.io/v1
+metadata:
+  name: llama3-2-1b-instruct-s3
+  labels:
+    app: llama3-2-1b-instruct-s3
+spec:
+  to:
+    kind: Service
+    name: llama3-2-1b-instruct-s3
+    weight: 100
+  port:
+    targetPort: 8000
+  tls:
+    termination: edge
+  wildcardPolicy: None

@@ -1,0 +1,77 @@
+---
+# One-time bootstrap: downloads meta/llama-3.2-1b-instruct directly from NGC into
+# pvc-preload.yaml's PVC, so preload-s3-sync-job.yaml can sync it to S3-compatible
+# storage (MinIO) below. Uses the same per-model image as ./deployment.yaml and
+# ../llama321b/deployment.yaml -- this dir is fully self-contained, no dependency on
+# ../model-free/ or ../llama321b/ being deployed -- see README.md for the full
+# one-time bootstrap flow.
+#
+# Not part of the default kustomization resource list (see kustomization.yaml); apply
+# standalone with `kubectl apply -f`. Requires the "ngc-api-key" and "nim-pull-secret"
+# secrets to already exist (see README.md for how to create them).
+#
+# After the Deployment becomes ready (rollout status), scale it to 0 to release the
+# PVC (ReadWriteOnce) before running preload-s3-sync-job.yaml. Delete this Deployment
+# and pvc-preload.yaml once the sync is done -- neither is needed at runtime.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: llama3-2-1b-instruct-s3-preload
+  labels:
+    app: llama3-2-1b-instruct-s3-preload
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: llama3-2-1b-instruct-s3-preload
+  template:
+    metadata:
+      labels:
+        app: llama3-2-1b-instruct-s3-preload
+    spec:
+      containers:
+      - name: llama3-2-1b-instruct
+        image: nvcr.io/nim/meta/llama-3.2-1b-instruct:1.12.0
+        ports:
+        - containerPort: 8000
+        env:
+        - name: NGC_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: ngc-api-key
+              key: NGC_API_KEY
+        volumeMounts:
+        - name: nim-cache
+          mountPath: /opt/nim/.cache
+        # First start pulls the model artifacts from NGC into the cache PVC; the
+        # startup probe allows up to 30 minutes for that.
+        startupProbe:
+          httpGet:
+            path: /v1/health/ready
+            port: 8000
+          periodSeconds: 30
+          failureThreshold: 60
+        readinessProbe:
+          httpGet:
+            path: /v1/health/ready
+            port: 8000
+          periodSeconds: 30
+        resources:
+          limits:
+            cpu: "4"
+            memory: 16Gi
+            nvidia.com/gpu: "1"
+          requests:
+            cpu: "2"
+            memory: 4Gi
+            nvidia.com/gpu: "1"
+      volumes:
+      - name: nim-cache
+        persistentVolumeClaim:
+          claimName: llama3-2-1b-instruct-s3-preload-cache
+      tolerations:
+      - key: nvidia.com/gpu
+        operator: Exists
+        effect: NoSchedule
+      imagePullSecrets:
+      - name: nim-pull-secret
