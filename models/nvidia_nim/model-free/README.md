@@ -53,20 +53,32 @@ The cluster needs outbound internet access to `nvcr.io` / NGC for this to work.
 NVIDIA doesn't document a standalone CLI for pre-populating an S3 bucket with NIM model
 artifacts. The supported mechanism is that NIM builds its runtime manifest + downloaded
 weights into `NIM_CACHE_PATH` (`/opt/nim/.cache`) on first start, and that's exactly the
-directory structure `NIM_MODEL_PATH=s3://...` expects to read back later. So we reuse
-`ngc/` to populate the cache once, then sync that cache to MinIO:
+directory structure `NIM_MODEL_PATH=s3://...` expects to read back later. So `s3/` runs
+a private one-time bootstrap (its own PVC + Deployment, not `ngc/`'s) to build that
+cache once, then syncs it to MinIO:
 
-1. Deploy `ngc/` first and wait until it's ready -- this downloads the model into
-   `llama-3-2-1b-model-free-ngc-cache`:
+1. Make sure `ngc-api-key` and `nim-pull-secret` exist in `llms` (created automatically
+   if you've already run `models_deploy.sh` against any `nvidia_nim/*` model; otherwise
+   create them manually):
    ```sh
-   NGC_API_KEY=nvapi-... STORAGE_CLASS=<your-storage-class> \
-     ./env_preparation/models_deploy.sh nvidia_nim/model-free/ngc -y
+   oc create secret docker-registry nim-pull-secret -n llms \
+     --docker-username='$oauthtoken' --docker-server='nvcr.io' \
+     --docker-password='nvapi-XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX'
+   oc create secret generic ngc-api-key -n llms \
+     --from-literal=NGC_API_KEY='nvapi-XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX'
    ```
-2. Scale it to 0 to release the PVC (it's `ReadWriteOnce`):
+2. Apply the bootstrap PVC + Deployment and wait until it's ready -- this downloads the
+   model into `llama-3-2-1b-model-free-s3-preload-cache`:
    ```sh
-   kubectl scale deployment/llama-3-2-1b-model-free-ngc -n llms --replicas=0
+   kubectl apply -f models/nvidia_nim/model-free/s3/pvc-preload.yaml
+   kubectl apply -f models/nvidia_nim/model-free/s3/preload-bootstrap.yaml
+   kubectl rollout status deployment/llama-3-2-1b-model-free-s3-preload -n llms
    ```
-3. Create the S3 credentials secret (defaults match the in-cluster MinIO instance from
+3. Scale it to 0 to release the PVC (it's `ReadWriteOnce`):
+   ```sh
+   kubectl scale deployment/llama-3-2-1b-model-free-s3-preload -n llms --replicas=0
+   ```
+4. Create the S3 credentials secret (defaults match the in-cluster MinIO instance from
    `s3_storage/minio_on_openshift/`, creds `minio` / `minio123` per this repo's defaults):
    ```sh
    oc create secret generic s3-model-artifacts -n llms \
@@ -76,19 +88,24 @@ directory structure `NIM_MODEL_PATH=s3://...` expects to read back later. So we 
      --from-literal=AWS_ENDPOINT_URL='http://minio-service.s3-storage.svc.cluster.local:9000' \
      --from-literal=AWS_S3_USE_PATH_STYLE='true'
    ```
-4. Sync the cache to MinIO (creates the `nim-model-artifacts` bucket if missing):
+5. Sync the cache to MinIO (creates the `nim-model-artifacts` bucket if missing):
    ```sh
    kubectl apply -f models/nvidia_nim/model-free/s3/preload-s3-sync-job.yaml
    kubectl wait --for=condition=complete job/llama-3-2-1b-model-free-s3-sync -n llms --timeout=30m
    ```
-5. Deploy the S3-sourced variant:
+6. Clean up the bootstrap resources -- neither is needed at runtime:
+   ```sh
+   kubectl delete -f models/nvidia_nim/model-free/s3/preload-bootstrap.yaml
+   kubectl delete -f models/nvidia_nim/model-free/s3/pvc-preload.yaml
+   ```
+7. Deploy the S3-sourced variant:
    ```sh
    kubectl apply -k models/nvidia_nim/model-free/s3/
    kubectl rollout status deployment/llama-3-2-1b-model-free-s3 -n llms
    ```
    (`./env_preparation/models_deploy.sh nvidia_nim/model-free/s3` also works here -- it
    patches the PVC storage class and waits for readiness -- but it won't create the
-   `s3-model-artifacts` secret from step 3, so create that first.)
+   `s3-model-artifacts` secret from step 4, so create that first.)
 
 From then on, `s3/deployment.yaml` never needs to reach NGC or the internet -- only the
 in-cluster MinIO -- which is the point of this approach for restricted/air-gapped

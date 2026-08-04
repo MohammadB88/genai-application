@@ -1,0 +1,19 @@
+---
+# Bootstrap-only PVC for preload-bootstrap.yaml -- private to this dir so populating
+# S3 doesn't depend on ../ngc/ being deployed. Not part of the default kustomization
+# resource list (see kustomization.yaml); apply standalone with `kubectl apply -f`,
+# set storageClassName for your cluster if not using
+# ocs-external-storagecluster-ceph-rbd, and delete it once preload-s3-sync-job.yaml
+# has synced the cache to MinIO -- it's not needed at runtime.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: llama-3-2-1b-model-free-s3-preload-cache
+spec:
+  accessModes:
+    - ReadWriteOnce
+  volumeMode: Filesystem
+  resources:
+    requests:
+      storage: 30Gi
+  storageClassName: ocs-external-storagecluster-ceph-rbd
