@@ -50,6 +50,8 @@ The cluster needs outbound internet access to `nvcr.io` / NGC for this to work.
 
 ## Approach 2: from S3 (MinIO)
 
+![Overview: bootstrap phase downloads from NGC into a preload cache and syncs it to MinIO; runtime phase serves the model from that S3-cached copy](overview-model-s3.png)
+
 NVIDIA doesn't document a standalone CLI for pre-populating an S3 bucket with NIM model
 artifacts. The supported mechanism is that NIM builds its runtime manifest + downloaded
 weights into `NIM_CACHE_PATH` (`/opt/nim/.cache`) on first start, and that's exactly the
