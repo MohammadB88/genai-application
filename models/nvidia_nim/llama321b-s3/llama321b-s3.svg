@@ -1,0 +1,153 @@
+<svg viewBox="0 0 1720 820" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <title>llama321b-s3 overview: system topology</title>
+  <desc>Bootstrap namespace subsystem feeding MinIO S3, which the runtime namespace subsystem reads from to serve meta/llama-3.2-1b-instruct.</desc>
+
+  <defs>
+    <marker id="arrowAmber" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#C98A1F"/>
+    </marker>
+    <marker id="arrowTeal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#0E7C7B"/>
+    </marker>
+    <marker id="arrowDark" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#3A4150"/>
+    </marker>
+    <style>
+      .mono { font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace; }
+      .title { font-weight: 700; fill: #1A1E27; }
+      .desc  { fill: #3A4150; }
+      .tag   { fill: #6B7280; font-style: italic; }
+    </style>
+  </defs>
+
+  <rect x="0" y="0" width="1720" height="820" fill="#FFFFFF"/>
+
+  <!-- Header -->
+  <text x="860" y="34" text-anchor="middle" font-size="24" class="title">llama321b-s3 — Model-Specific NIM Sourced from S3</text>
+  <text x="860" y="54" text-anchor="middle" font-size="12" fill="#5B6472">models/nvidia_nim/llama321b-s3 — system overview</text>
+
+  <!-- Legend -->
+  <rect x="700" y="68" width="14" height="14" rx="2" fill="#C98A1F"/>
+  <text x="720" y="79" font-size="12" fill="#3A4150">one-time bootstrap</text>
+  <rect x="900" y="68" width="14" height="14" rx="2" fill="#0E7C7B"/>
+  <text x="920" y="79" font-size="12" fill="#3A4150">runtime (permanent)</text>
+  <rect x="1090" y="68" width="14" height="14" rx="2" fill="#8A93A3"/>
+  <text x="1110" y="79" font-size="12" fill="#3A4150">external system</text>
+
+  <!-- ============ BOOTSTRAP BOUNDARY ============ -->
+  <rect x="200" y="100" width="580" height="310" rx="14" fill="#FFFDF7" stroke="#C98A1F" stroke-width="1.4" stroke-dasharray="8,5"/>
+  <text x="222" y="126" font-size="13" font-weight="700" fill="#8A5A0F">namespace: llms · bootstrap (temporary)</text>
+
+  <!-- NGC Catalog (external) -->
+  <rect x="20" y="195" width="165" height="90" rx="18" fill="#F1F2F4" stroke="#8A93A3" stroke-width="1.2" stroke-dasharray="5,4"/>
+  <text x="102" y="232" text-anchor="middle" font-size="13" font-weight="700" fill="#4B5563">NGC Catalog</text>
+  <text x="102" y="250" text-anchor="middle" font-size="11" class="mono" fill="#6B7280">nvcr.io</text>
+  <text x="102" y="266" text-anchor="middle" font-size="9.5" font-style="italic" fill="#8A93A3">(NGC_API_KEY)</text>
+
+  <!-- Bootstrap Deployment -->
+  <rect x="240" y="150" width="280" height="150" rx="12" fill="#FFF8EA" stroke="#C98A1F" stroke-width="1.6"/>
+  <text x="256" y="176" font-size="14" class="title">Deployment · s3-preload</text>
+  <text x="256" y="196" font-size="11.5" class="desc">pulls nvcr.io/…/llama-3.2-1b-instruct:1.12.0</text>
+  <text x="256" y="212" font-size="11.5" class="desc">downloads weights via NGC_API_KEY</text>
+  <text x="256" y="228" font-size="11.5" class="desc">writes NIM cache to PVC →</text>
+  <text x="256" y="248" font-size="10" class="tag">creds: ngc-api-key, nim-pull-secret</text>
+  <line x1="256" y1="260" x2="504" y2="260" stroke="#E2E4E8"/>
+  <text x="504" y="276" text-anchor="end" font-size="10" class="mono tag">preload-bootstrap.yaml</text>
+
+  <!-- Preload PVC (cylinder) -->
+  <ellipse cx="610" cy="263" rx="50" ry="12" fill="#FFF8EA" stroke="#C98A1F" stroke-width="1.4"/>
+  <rect x="560" y="177" width="100" height="86" fill="#FFF8EA"/>
+  <line x1="560" y1="177" x2="560" y2="263" stroke="#C98A1F" stroke-width="1.4"/>
+  <line x1="660" y1="177" x2="660" y2="263" stroke="#C98A1F" stroke-width="1.4"/>
+  <ellipse cx="610" cy="177" rx="50" ry="12" fill="#FFF8EA" stroke="#C98A1F" stroke-width="1.4"/>
+  <text x="610" y="293" text-anchor="middle" font-size="11" class="desc">RWX · 30Gi</text>
+  <text x="610" y="309" text-anchor="middle" font-size="10" fill="#6B7280">preload-cache</text>
+  <text x="610" y="323" text-anchor="middle" font-size="9.5" class="mono tag">pvc-preload.yaml</text>
+
+  <!-- Cleanup note -->
+  <text x="222" y="392" font-size="10.5" font-style="italic" fill="#6B7280">Deployment + PVC above are deleted once the sync job (below) finishes — not needed at runtime.</text>
+
+  <!-- ============ MINIO BOUNDARY ============ -->
+  <rect x="755" y="415" width="230" height="210" rx="14" fill="#FAFAFA" stroke="#8A93A3" stroke-width="1.3" stroke-dasharray="6,4"/>
+  <text x="770" y="436" font-size="11.5" font-weight="700" fill="#4B5563">namespace: s3-storage</text>
+
+  <!-- MinIO cylinder -->
+  <ellipse cx="870" cy="564" rx="70" ry="14" fill="#EDEEF0" stroke="#8A93A3" stroke-width="1.4"/>
+  <rect x="800" y="472" width="140" height="92" fill="#EDEEF0"/>
+  <line x1="800" y1="472" x2="800" y2="564" stroke="#8A93A3" stroke-width="1.4"/>
+  <line x1="940" y1="472" x2="940" y2="564" stroke="#8A93A3" stroke-width="1.4"/>
+  <ellipse cx="870" cy="472" rx="70" ry="14" fill="#EDEEF0" stroke="#8A93A3" stroke-width="1.4"/>
+  <text x="870" y="505" text-anchor="middle" font-size="13" font-weight="700" fill="#4B5563">MinIO S3</text>
+  <text x="870" y="523" text-anchor="middle" font-size="10" fill="#6B7280">bucket:</text>
+  <text x="870" y="539" text-anchor="middle" font-size="9" class="mono" fill="#6B7280">nim-model-artifacts</text>
+  <text x="870" y="557" text-anchor="middle" font-size="9.5" font-style="italic" fill="#8A93A3">(in-cluster)</text>
+
+  <!-- ============ RUNTIME BOUNDARY ============ -->
+  <rect x="995" y="375" width="490" height="370" rx="14" fill="#FAFEFE" stroke="#0E7C7B" stroke-width="1.6"/>
+  <text x="1015" y="398" font-size="13" font-weight="700" fill="#0B5F5E">namespace: llms · runtime (permanent)</text>
+
+  <!-- Runtime Deployment -->
+  <rect x="1025" y="410" width="300" height="150" rx="12" fill="#EAF6F5" stroke="#0E7C7B" stroke-width="1.6"/>
+  <text x="1041" y="436" font-size="14" class="title">Deployment · llama3-2-1b-instruct-s3</text>
+  <text x="1041" y="456" font-size="11.5" class="desc">same image; NIM_MODEL_PATH=s3://…</text>
+  <text x="1041" y="472" font-size="11.5" class="desc">first boot pulls cache from MinIO</text>
+  <text x="1041" y="488" font-size="11.5" class="desc">(never touches NGC)</text>
+  <text x="1041" y="508" font-size="10" class="tag">creds: s3-model-artifacts</text>
+  <line x1="1041" y1="520" x2="1309" y2="520" stroke="#E2E4E8"/>
+  <text x="1309" y="536" text-anchor="end" font-size="10" class="mono tag">deployment.yaml</text>
+
+  <!-- Runtime PVC (cylinder) -->
+  <ellipse cx="1405" cy="500" rx="45" ry="10" fill="#EAF6F5" stroke="#0E7C7B" stroke-width="1.4"/>
+  <rect x="1360" y="420" width="90" height="80" fill="#EAF6F5"/>
+  <line x1="1360" y1="420" x2="1360" y2="500" stroke="#0E7C7B" stroke-width="1.4"/>
+  <line x1="1450" y1="420" x2="1450" y2="500" stroke="#0E7C7B" stroke-width="1.4"/>
+  <ellipse cx="1405" cy="420" rx="45" ry="10" fill="#EAF6F5" stroke="#0E7C7B" stroke-width="1.4"/>
+  <text x="1405" y="524" text-anchor="middle" font-size="10.5" class="desc">RWO · 30Gi</text>
+  <text x="1405" y="540" text-anchor="middle" font-size="9.5" fill="#6B7280">runtime-cache</text>
+  <text x="1405" y="554" text-anchor="middle" font-size="9" class="mono tag">pvc.yaml</text>
+
+  <!-- Service (pill) -->
+  <rect x="1025" y="580" width="180" height="50" rx="25" fill="#EAF6F5" stroke="#0E7C7B" stroke-width="1.4"/>
+  <text x="1115" y="602" text-anchor="middle" font-size="12" font-weight="700" fill="#1A1E27">Service · headless</text>
+  <text x="1115" y="618" text-anchor="middle" font-size="9.5" fill="#6B7280">ClusterIP: None · :8000</text>
+
+  <!-- Route -->
+  <rect x="1235" y="580" width="185" height="50" rx="14" fill="#EAF6F5" stroke="#0E7C7B" stroke-width="1.4"/>
+  <text x="1327" y="602" text-anchor="middle" font-size="12" font-weight="700" fill="#1A1E27">Route · TLS edge</text>
+  <text x="1327" y="618" text-anchor="middle" font-size="9.5" fill="#6B7280">external HTTPS</text>
+
+  <!-- ServiceMonitor -->
+  <rect x="1025" y="650" width="180" height="50" rx="12" fill="#EAF6F5" stroke="#0E7C7B" stroke-width="1.4"/>
+  <text x="1115" y="672" text-anchor="middle" font-size="12" font-weight="700" fill="#1A1E27">ServiceMonitor</text>
+  <text x="1115" y="688" text-anchor="middle" font-size="9.5" fill="#6B7280">scrapes /v1/metrics · 30s</text>
+
+  <!-- ============ EXTERNAL: Client / Prometheus ============ -->
+  <rect x="1480" y="580" width="180" height="60" rx="18" fill="#F1F2F4" stroke="#8A93A3" stroke-width="1.2" stroke-dasharray="5,4"/>
+  <text x="1570" y="605" text-anchor="middle" font-size="13" font-weight="700" fill="#4B5563">Client</text>
+  <text x="1570" y="622" text-anchor="middle" font-size="10" fill="#6B7280">HTTPS request</text>
+
+  <rect x="1480" y="655" width="180" height="60" rx="18" fill="#F1F2F4" stroke="#8A93A3" stroke-width="1.2" stroke-dasharray="5,4"/>
+  <text x="1570" y="680" text-anchor="middle" font-size="13" font-weight="700" fill="#4B5563">Prometheus</text>
+  <text x="1570" y="697" text-anchor="middle" font-size="10" fill="#6B7280">scrape target</text>
+
+  <!-- ============ ARROWS ============ -->
+  <line x1="185" y1="240" x2="240" y2="225" stroke="#3A4150" stroke-width="1.6" marker-end="url(#arrowDark)"/>
+  <line x1="520" y1="225" x2="560" y2="220" stroke="#C98A1F" stroke-width="2" marker-end="url(#arrowAmber)"/>
+
+  <path d="M 610 275 Q 700 400 800 520" fill="none" stroke="#3A4150" stroke-width="1.6" stroke-dasharray="4,3" marker-end="url(#arrowDark)"/>
+  <text x="690" y="355" text-anchor="middle" font-size="10" fill="#3A4150">s3-sync Job → write</text>
+
+  <path d="M 940 505 Q 985 470 1025 485" fill="none" stroke="#3A4150" stroke-width="1.6" stroke-dasharray="4,3" marker-end="url(#arrowDark)"/>
+  <text x="990" y="518" text-anchor="middle" font-size="10" fill="#3A4150">read: NIM_MODEL_PATH</text>
+
+  <line x1="1325" y1="460" x2="1360" y2="460" stroke="#0E7C7B" stroke-width="2" marker-end="url(#arrowTeal)"/>
+  <line x1="1140" y1="560" x2="1115" y2="580" stroke="#0E7C7B" stroke-width="2" marker-end="url(#arrowTeal)"/>
+  <line x1="1205" y1="605" x2="1235" y2="605" stroke="#0E7C7B" stroke-width="2" marker-end="url(#arrowTeal)"/>
+  <line x1="1420" y1="605" x2="1480" y2="610" stroke="#0E7C7B" stroke-width="2" marker-end="url(#arrowTeal)"/>
+  <line x1="1115" y1="630" x2="1115" y2="650" stroke="#0E7C7B" stroke-width="2" marker-end="url(#arrowTeal)"/>
+  <line x1="1205" y1="685" x2="1480" y2="685" stroke="#0E7C7B" stroke-width="2" marker-end="url(#arrowTeal)"/>
+
+  <!-- Footnote -->
+  <text x="860" y="775" text-anchor="middle" font-size="13" font-style="italic" fill="#4B5563">Key point — the runtime Deployment (right) reads model weights only from MinIO;</text>
+  <text x="860" y="793" text-anchor="middle" font-size="13" font-style="italic" fill="#4B5563">it never talks to NGC. NGC access is required just once, during bootstrap (left).</text>
+</svg>

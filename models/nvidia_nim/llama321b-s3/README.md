@@ -112,3 +112,7 @@ curl -sk "https://$(oc get route llama3-2-1b-instruct-s3 -n llms -o jsonpath='{.
   -H "Content-Type: application/json" \
   -d '{"model":"meta/llama-3.2-1b-instruct","messages":[{"role":"user","content":"Hello!"}]}'
 ```
+
+## System Topology
+
+![llama321b-s3 overview: system topology -- bootstrap namespace subsystem feeding MinIO S3, which the runtime namespace subsystem reads from to serve meta/llama-3.2-1b-instruct](llama321b-s3.svg)
