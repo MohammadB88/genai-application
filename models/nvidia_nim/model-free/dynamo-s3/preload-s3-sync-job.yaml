@@ -1,0 +1,73 @@
+---
+# Populates s3://nim-model-artifacts/meta/llama-3-2-1b-instruct from the NIM runtime
+# cache that preload-bootstrap.yaml built on pvc-preload.yaml's PVC. Same approach as
+# ../s3/preload-s3-sync-job.yaml -- see README.md for the required run order
+# (preload-bootstrap.yaml's Deployment just needs to be ready first; this Job can mount
+# the same PVC concurrently since pvc-preload.yaml is ReadWriteMany).
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: llama-3-2-1b-dynamo-s3-sync
+  labels:
+    app: llama-3-2-1b-dynamo-s3
+spec:
+  backoffLimit: 2
+  template:
+    metadata:
+      labels:
+        app: llama-3-2-1b-dynamo-s3
+        variant: s3-sync
+    spec:
+      restartPolicy: Never
+      containers:
+      - name: sync-cache-to-s3
+        image: amazon/aws-cli:2.27.50
+        command:
+          - sh
+          - -c
+          - |
+            set -eu
+            aws configure set aws_access_key_id "$AWS_ACCESS_KEY_ID"
+            aws configure set aws_secret_access_key "$AWS_SECRET_ACCESS_KEY"
+            aws configure set region "$AWS_REGION"
+            aws --endpoint-url "$AWS_ENDPOINT_URL" s3 mb "s3://$MODEL_S3_BUCKET" || true
+            aws --endpoint-url "$AWS_ENDPOINT_URL" s3 sync /opt/nim/.cache "s3://$MODEL_S3_BUCKET/$MODEL_S3_PREFIX"
+        env:
+        - name: AWS_ACCESS_KEY_ID
+          valueFrom:
+            secretKeyRef:
+              name: s3-model-artifacts
+              key: AWS_ACCESS_KEY_ID
+        - name: AWS_SECRET_ACCESS_KEY
+          valueFrom:
+            secretKeyRef:
+              name: s3-model-artifacts
+              key: AWS_SECRET_ACCESS_KEY
+        - name: AWS_REGION
+          valueFrom:
+            secretKeyRef:
+              name: s3-model-artifacts
+              key: AWS_REGION
+        - name: AWS_ENDPOINT_URL
+          valueFrom:
+            secretKeyRef:
+              name: s3-model-artifacts
+              key: AWS_ENDPOINT_URL
+        - name: MODEL_S3_BUCKET
+          value: nim-model-artifacts
+        - name: MODEL_S3_PREFIX
+          value: meta/llama-3-2-1b-instruct
+        volumeMounts:
+          - name: nim-cache
+            mountPath: /opt/nim/.cache
+          - name: aws-conf
+            mountPath: /.aws
+      volumes:
+        # Uses the PVC from ./pvc-preload.yaml -- it must exist in this namespace
+        # (see README.md). ReadWriteMany, so this can run while
+        # preload-bootstrap.yaml's Deployment is still up.
+        - name: nim-cache
+          persistentVolumeClaim:
+            claimName: llama-3-2-1b-dynamo-s3-preload-cache
+        - name: aws-conf
+          emptyDir: {}

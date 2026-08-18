@@ -1,0 +1,23 @@
+---
+# Points at the Service the Dynamo Operator auto-creates for the "Frontend" component
+# of deployment.yaml (not defined in this kustomization -- there's no service.yaml here,
+# unlike ../s3/, because the Operator owns that object). Convention observed for the
+# Dynamo Operator is "<DynamoGraphDeployment name>-<component name, lowercased>"; verify
+# the actual name after deploying with `kubectl get svc -n llms` and adjust spec.to.name
+# below if your Operator version differs.
+kind: Route
+apiVersion: route.openshift.io/v1
+metadata:
+  name: llama-3-2-1b-dynamo-s3
+  labels:
+    app: llama-3-2-1b-dynamo-s3
+spec:
+  to:
+    kind: Service
+    name: llama-3-2-1b-dynamo-s3-frontend
+    weight: 100
+  port:
+    targetPort: 8000
+  tls:
+    termination: edge
+  wildcardPolicy: None

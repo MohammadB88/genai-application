@@ -5,21 +5,21 @@ a single generic NIM-LLM container image (not the per-model images used elsewher
 this repo, e.g. `models/nvidia_nim/llama321b/`) that is told what to serve via the
 `NIM_MODEL_PATH` env var, instead of via the image tag.
 
-Two independent, self-contained kustomize dirs are provided, each with its own
-Deployment/PVC/Service/Route/ServiceMonitor:
+Three independent, self-contained kustomize dirs are provided:
 
 | Dir | Approach |
 |---|---|
-| [`ngc/`](ngc/) | `NIM_MODEL_PATH=ngc://...` -- artifacts pulled directly from the NGC catalog over the internet at container startup. |
-| [`s3/`](s3/) | `NIM_MODEL_PATH=s3://...` -- artifacts pulled from an S3-compatible bucket (in-cluster MinIO). |
+| [`ngc/`](ngc/) | `NIM_MODEL_PATH=ngc://...` -- artifacts pulled directly from the NGC catalog over the internet at container startup. Plain `Deployment` + PVC + Service + Route + ServiceMonitor. |
+| [`s3/`](s3/) | `NIM_MODEL_PATH=s3://...` -- artifacts pulled from an S3-compatible bucket (in-cluster MinIO). Plain `Deployment` + PVC + Service + Route + ServiceMonitor. |
+| [`dynamo-s3/`](dynamo-s3/) | Same S3 sourcing as `s3/`, but served through the NVIDIA Dynamo Operator's disaggregated Frontend/Worker `DynamoGraphDeployment` instead of a plain `Deployment` -- see its own section below. |
 
-Both cache downloaded/converted artifacts on a PVC mounted at `/opt/nim/.cache`
+All three cache downloaded/converted artifacts on a PVC mounted at `/opt/nim/.cache`
 (`NIM_CACHE_PATH`), so a pod restart doesn't re-download.
 
-`env_preparation/models_deploy.sh` discovers both dirs automatically (it recurses for
-`kustomization.yaml`), and will auto-create the `ngc-api-key` / `nim-pull-secret`
-secrets for either one (any `nvidia_nim/*` path). It does **not** auto-create the
-`s3-model-artifacts` secret needed by `s3/` -- see below.
+`env_preparation/models_deploy.sh` discovers all three dirs automatically (it recurses
+for `kustomization.yaml`), and will auto-create the `ngc-api-key` / `nim-pull-secret`
+secrets for any of them (any `nvidia_nim/*` path). It does **not** auto-create the
+`s3-model-artifacts` secret needed by `s3/` or `dynamo-s3/` -- see below.
 
 ## Before you deploy (both approaches)
 
@@ -116,6 +116,37 @@ From then on, `s3/deployment.yaml` never needs to reach NGC or the internet -- o
 in-cluster MinIO -- which is the point of this approach for restricted/air-gapped
 clusters.
 
+## Approach 3: from S3, via the Dynamo Operator (disaggregated Frontend/Worker)
+
+`dynamo-s3/` demonstrates the same S3-sourced Model-Free NIM as `s3/`, but served
+through the NVIDIA Dynamo Operator's disaggregated serving pattern (a
+`DynamoGraphDeployment` with separate `Frontend` and `Worker` components) instead of a
+plain `apps/v1` `Deployment`. It's adapted down from an NVIDIA NIM recipe originally
+written for a 550B-parameter model on 8x H200 (TP=8) to this repo's existing
+single-GPU `meta/llama-3.2-1b-instruct` -- the multi-GPU tensor-parallel,
+speculative-decode, and KV-aware routing tuning from that recipe don't apply at this
+scale and were dropped; see the comments in `dynamo-s3/deployment.yaml`.
+
+**Extra prerequisite**: the Dynamo Operator + its CRDs must already be installed in the
+cluster. That's not managed by this repo -- `kubectl apply -k dynamo-s3/` will fail with
+`no matches for kind "DynamoGraphDeployment"` if it isn't.
+
+Steps 1-5 (bootstrap PVC/Deployment, sync Job, `s3-model-artifacts` secret) are
+identical to `s3/`'s, just against files in `dynamo-s3/` instead -- it doesn't depend on
+`s3/` or `ngc/` having been deployed. Once the S3 bucket is populated:
+
+```sh
+kubectl apply -k models/nvidia_nim/model-free/dynamo-s3/
+kubectl get dynamographdeployment llama-3-2-1b-dynamo-s3 -n llms -w
+```
+
+There's no `service.yaml` in `dynamo-s3/` -- the Dynamo Operator creates the Frontend
+and Worker Services itself once it reconciles the `DynamoGraphDeployment`.
+`route.yaml` / `servicemonitor.yaml` target the Frontend Service by the Operator's
+observed `<name>-frontend` naming convention; run
+`kubectl get svc -n llms` after deploying to confirm the actual name for your Operator
+version and adjust those two files if it differs.
+
 ## Test
 
 ```sh
@@ -126,6 +157,11 @@ curl -sk "https://$(oc get route llama-3-2-1b-model-free-ngc -n llms -o jsonpath
 
 # s3/
 curl -sk "https://$(oc get route llama-3-2-1b-model-free-s3 -n llms -o jsonpath='{.spec.host}')/v1/chat/completions" \
+  -H "Content-Type: application/json" \
+  -d '{"model":"llama-3.2-1b-instruct","messages":[{"role":"user","content":"Hello!"}]}'
+
+# dynamo-s3/
+curl -sk "https://$(oc get route llama-3-2-1b-dynamo-s3 -n llms -o jsonpath='{.spec.host}')/v1/chat/completions" \
   -H "Content-Type: application/json" \
   -d '{"model":"llama-3.2-1b-instruct","messages":[{"role":"user","content":"Hello!"}]}'
 ```

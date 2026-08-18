@@ -1,0 +1,14 @@
+---
+# storageClassName is replaced by env_preparation/deploy_root_application.sh during deployment.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: llama-3-2-1b-dynamo-s3-cache
+spec:
+  accessModes:
+    - ReadWriteOnce
+  volumeMode: Filesystem
+  resources:
+    requests:
+      storage: 30Gi
+  storageClassName: ocs-external-storagecluster-ceph-rbd

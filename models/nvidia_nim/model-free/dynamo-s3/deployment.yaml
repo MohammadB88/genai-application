@@ -1,0 +1,178 @@
+---
+# Model-Free NIM served through the NVIDIA Dynamo Operator's disaggregated
+# Frontend/Worker pattern (DynamoGraphDeployment), with artifacts pulled from
+# S3-compatible object storage (in-cluster MinIO, see s3_storage/minio_on_openshift/)
+# instead of the NGC catalog -- same S3 sourcing as ../s3/deployment.yaml, just fronted
+# by the Dynamo Operator instead of a plain apps/v1 Deployment.
+#
+# Adapted down from an NVIDIA NIM recipe for large disaggregated deployments (originally
+# a 550B-parameter model on 8x H200, TP=8) to this repo's existing single-GPU
+# meta/llama-3.2-1b-instruct, so the multi-GPU tensor-parallel / speculative-decode /
+# KV-aware routing tuning from that recipe isn't applicable here and has been dropped.
+#
+# Prerequisites:
+#   - Dynamo Operator + CRDs installed in the cluster (not managed by this repo).
+#   - Model artifacts already synced to s3://nim-model-artifacts/meta/llama-3-2-1b-instruct
+#     -- see preload-bootstrap.yaml / preload-s3-sync-job.yaml / README.md.
+#   - Secrets in this namespace: s3-model-artifacts (S3 creds), nim-pull-secret (image pull).
+#
+# https://docs.nvidia.com/nim/large-language-models/latest/deployment/model-free-nim.html
+apiVersion: nvidia.com/v1beta1
+kind: DynamoGraphDeployment
+metadata:
+  name: llama-3-2-1b-dynamo-s3
+  annotations:
+    nim.nvidia.com/workload: "chat"
+spec:
+  backendFramework: vllm
+  components:
+    - name: Frontend
+      type: frontend
+      replicas: 1
+      podTemplate:
+        spec:
+          imagePullSecrets:
+            - name: nim-pull-secret
+          containers:
+            - name: main
+              # Dynamo-runtime model-free NIM image -- distinct from ../ngc/ and
+              # ../s3/'s plain-Deployment `llm-nim` image; this is the image the Dynamo
+              # Operator's Frontend/Worker pattern expects. Pin to the current tag from
+              # NGC Catalog -> "NIM for LLMs" if 3.0.0 is no longer current.
+              image: nvcr.io/nim/nvidia/model-free-nim:3.0.0
+              command: ["/opt/nim/start_server.sh"]
+              args: ["--trust-remote-code"]
+              env:
+                - name: NIM_DYNAMO_FRONTEND
+                  value: "1"
+                - name: NIM_MODEL_PATH
+                  value: "s3://nim-model-artifacts/meta/llama-3-2-1b-instruct"
+                - name: NIM_SERVED_MODEL_NAME
+                  value: "llama-3.2-1b-instruct"
+                - name: AWS_ACCESS_KEY_ID
+                  valueFrom:
+                    secretKeyRef:
+                      name: s3-model-artifacts
+                      key: AWS_ACCESS_KEY_ID
+                - name: AWS_SECRET_ACCESS_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: s3-model-artifacts
+                      key: AWS_SECRET_ACCESS_KEY
+                - name: AWS_REGION
+                  valueFrom:
+                    secretKeyRef:
+                      name: s3-model-artifacts
+                      key: AWS_REGION
+                - name: AWS_ENDPOINT_URL
+                  valueFrom:
+                    secretKeyRef:
+                      name: s3-model-artifacts
+                      key: AWS_ENDPOINT_URL
+                - name: AWS_S3_USE_PATH_STYLE
+                  valueFrom:
+                    secretKeyRef:
+                      name: s3-model-artifacts
+                      key: AWS_S3_USE_PATH_STYLE
+              startupProbe:
+                httpGet:
+                  path: /v1/health/ready
+                  port: 8000
+                periodSeconds: 10
+                timeoutSeconds: 10
+                failureThreshold: 60
+              readinessProbe:
+                httpGet:
+                  path: /v1/health/ready
+                  port: 8000
+                periodSeconds: 10
+                timeoutSeconds: 10
+                failureThreshold: 3
+    - name: Worker
+      type: worker
+      replicas: 1
+      podTemplate:
+        spec:
+          imagePullSecrets:
+            - name: nim-pull-secret
+          containers:
+            - name: main
+              # Same Dynamo-runtime model-free NIM image as the Frontend component above.
+              image: nvcr.io/nim/nvidia/model-free-nim:3.0.0
+              command: ["/opt/nim/start_server.sh"]
+              env:
+                - name: NIM_DYNAMO_WORKER
+                  value: "1"
+                - name: NIM_MODEL_PATH
+                  value: "s3://nim-model-artifacts/meta/llama-3-2-1b-instruct"
+                - name: NIM_SERVED_MODEL_NAME
+                  value: "llama-3.2-1b-instruct"
+                - name: AWS_ACCESS_KEY_ID
+                  valueFrom:
+                    secretKeyRef:
+                      name: s3-model-artifacts
+                      key: AWS_ACCESS_KEY_ID
+                - name: AWS_SECRET_ACCESS_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: s3-model-artifacts
+                      key: AWS_SECRET_ACCESS_KEY
+                - name: AWS_REGION
+                  valueFrom:
+                    secretKeyRef:
+                      name: s3-model-artifacts
+                      key: AWS_REGION
+                - name: AWS_ENDPOINT_URL
+                  valueFrom:
+                    secretKeyRef:
+                      name: s3-model-artifacts
+                      key: AWS_ENDPOINT_URL
+                - name: AWS_S3_USE_PATH_STYLE
+                  valueFrom:
+                    secretKeyRef:
+                      name: s3-model-artifacts
+                      key: AWS_S3_USE_PATH_STYLE
+              volumeMounts:
+                - name: nim-cache
+                  mountPath: /opt/nim/.cache
+              resources:
+                limits:
+                  cpu: "4"
+                  memory: 16Gi
+                  nvidia.com/gpu: "1"
+                requests:
+                  cpu: "2"
+                  memory: 4Gi
+                  nvidia.com/gpu: "1"
+              # First start pulls the model artifacts from MinIO into the cache PVC; the
+              # startup probe allows up to 30 minutes for that.
+              startupProbe:
+                httpGet:
+                  path: /v1/health/ready
+                  port: 9090
+                periodSeconds: 30
+                timeoutSeconds: 20
+                failureThreshold: 60
+              readinessProbe:
+                httpGet:
+                  path: /v1/health/ready
+                  port: 9090
+                periodSeconds: 10
+                timeoutSeconds: 5
+                failureThreshold: 3
+              livenessProbe:
+                httpGet:
+                  path: /live
+                  port: 9090
+                initialDelaySeconds: 60
+                periodSeconds: 30
+                timeoutSeconds: 10
+                failureThreshold: 6
+          volumes:
+            - name: nim-cache
+              persistentVolumeClaim:
+                claimName: llama-3-2-1b-dynamo-s3-cache
+          tolerations:
+            - key: nvidia.com/gpu
+              operator: Exists
+              effect: NoSchedule

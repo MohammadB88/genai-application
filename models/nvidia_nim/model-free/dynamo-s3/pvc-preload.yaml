@@ -1,0 +1,25 @@
+---
+# Bootstrap-only PVC for preload-bootstrap.yaml -- private to this dir so populating
+# S3 doesn't depend on ../ngc/ or ../s3/ being deployed. Not part of the default
+# kustomization resource list (see kustomization.yaml); apply standalone with
+# `kubectl apply -f`, set storageClassName for your cluster if not using
+# ocs-external-storagecluster-ceph-rbd, and delete it once preload-s3-sync-job.yaml
+# has synced the cache to MinIO -- it's not needed at runtime.
+#
+# accessModes assumes the storage class supports ReadWriteMany, so
+# preload-s3-sync-job.yaml can mount this PVC while preload-bootstrap.yaml's
+# Deployment is still running (no scale-down needed first). If your storage class
+# only supports ReadWriteOnce, switch this to ReadWriteOnce and scale the bootstrap
+# Deployment to 0 before running the sync Job.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: llama-3-2-1b-dynamo-s3-preload-cache
+spec:
+  accessModes:
+    - ReadWriteMany
+  volumeMode: Filesystem
+  resources:
+    requests:
+      storage: 30Gi
+  storageClassName: ocs-external-storagecluster-ceph-rbd
