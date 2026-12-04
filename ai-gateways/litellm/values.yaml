@@ -17,6 +17,13 @@ db:
 environmentSecrets:
   - litellm-secrets
 
+redis:
+  enabled: false        # default already; just don't flip it
+
+replicaCount: 1
+autoscaling:
+  enabled: false
+
 proxy_config:
   model_list:
     - model_name: gpt-4o
@@ -30,7 +37,7 @@ proxy_config:
         api_key: os.environ/AZURE_API_KEY
   general_settings:
     master_key: os.environ/PROXY_MASTER_KEY
-  router_settings:
-    redis_host: redis.internal
-    redis_port: 6379
-    redis_password: os.environ/REDIS_PASSWORD
+  # router_settings:
+  #   redis_host: redis.internal
+  #   redis_port: 6379
+  #   redis_password: os.environ/REDIS_PASSWORD
