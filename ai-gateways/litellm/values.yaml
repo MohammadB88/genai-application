@@ -35,7 +35,8 @@ proxy_config:
   #       model: azure/my-deployment
   #       api_base: https://xyz.openai.azure.com
   #       api_key: os.environ/AZURE_API_KEY
-  # general_settings:
+  general_settings:
+    store_model_in_db: true
   #   master_key: os.environ/PROXY_MASTER_KEY
   router_settings:
     routing_strategy: simple-shuffle   # no redis_host / redis_port / redis_password
