@@ -1,0 +1,17 @@
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: litellm
+  namespace: litellm
+  annotations:
+    haproxy.router.openshift.io/timeout: 600s   # default 30s kills long/streaming LLM calls
+spec:
+  # host: litellm.apps.<cluster-domain>   # omit to get an auto-generated host
+  to:
+    kind: Service
+    name: litellm                          # ← name from `oc get svc`
+  port:
+    targetPort: 4000
+  tls:
+    termination: edge
+    insecureEdgeTerminationPolicy: Redirect
